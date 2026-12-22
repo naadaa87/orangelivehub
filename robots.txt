@@ -1,26 +1,21 @@
-# 오렌지 라이브 커머스 (Orange Live On)
-# https://orangeliveon.com
-
+# 오렌지 라이브 커머스
 User-agent: *
 Allow: /
 Disallow: /api/
 
-# 네이버 검색로봇
+# 검색엔진과 AI 검색
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Bingbot
 User-agent: Yeti
-Allow: /
-Disallow: /api/
-Crawl-delay: 1
-
-# 다음 검색로봇
 User-agent: Daum
-Allow: /
-Disallow: /api/
-
 User-agent: Googlebot
+User-agent: Applebot
 Allow: /
 Disallow: /api/
-
-User-agent: Googlebot-Image
-Allow: /assets/img/
 
 Sitemap: https://orangeliveon.com/sitemap.xml
