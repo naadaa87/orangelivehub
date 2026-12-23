@@ -16,15 +16,16 @@
  * 호출: curl -X POST https://<도메인>/api/sync/youtube -H "x-sync-token: <SYNC_TOKEN>"
  * Cron Trigger 로 10분마다 돌리면 편성표가 자동으로 최신 상태를 유지합니다.
  */
-export async function onRequestPost({ request, env }) {
-  const json = (b, s = 200) =>
-    new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json; charset=utf-8' } });
+import { json, db, same, sha256, handle, needStaff, fail } from '../../_lib/core.js';
 
-  if (!env.SYNC_TOKEN || request.headers.get('x-sync-token') !== env.SYNC_TOKEN) {
-    return json({ error: 'unauthorized' }, 401);
-  }
-  if (!env.DB) return json({ error: 'not_configured', message: 'D1 바인딩(DB)이 없습니다.' }, 501);
-  if (!env.YT_REFRESH_TOKEN) return json({ error: 'not_configured', message: '유튜브 자격 정보가 없습니다.' }, 501);
+export const onRequestPost = handle(async ({ request, env }) => {
+  const DB = await db(env);
+  // 예약 실행은 SYNC_TOKEN 으로, 관리자 화면의 버튼은 로그인 권한으로 확인합니다.
+  const given = request.headers.get('x-sync-token');
+  if (given) {
+    if (!env.SYNC_TOKEN || !same(await sha256(given), await sha256(env.SYNC_TOKEN))) fail(401, 'unauthorized', '토큰이 맞지 않습니다.');
+  } else await needStaff(DB, request, 'manager');
+  if (!env.YT_REFRESH_TOKEN) fail(503, 'not_configured', '유튜브 연동 정보가 아직 등록되지 않았습니다.');
 
   try {
     const token = await getAccessToken(env);
@@ -33,7 +34,8 @@ export async function onRequestPost({ request, env }) {
     let matched = 0;
     for (const it of items) {
       const startISO = it?.snippet?.scheduledStartTime;
-      if (!startISO) continue;
+      // 비공개 방송 주소는 편성표에 내보내지 않습니다.
+      if (!startISO || it?.status?.privacyStatus !== 'public') continue;
 
       // 유튜브는 UTC로 내려줍니다. 편성표는 한국시간(UTC+9) 기준입니다.
       const kst = new Date(new Date(startISO).getTime() + 9 * 3600 * 1000);
@@ -43,10 +45,10 @@ export async function onRequestPost({ request, env }) {
       // 같은 날짜·시각의 편성을 찾아 연결합니다.
       // 제목이 완전히 같지 않아도 되도록 시각으로 맞춥니다.
       const row = await env.DB.prepare(
-        `SELECT id FROM broadcasts WHERE date = ? AND start_time = ? LIMIT 1`
-      ).bind(date, hhmm).first();
-
-      if (!row) continue;
+        `SELECT id FROM broadcasts WHERE date = ? AND start_time = ? AND status <> 'canceled' LIMIT 2`
+      ).bind(date, hhmm).all();
+      // 같은 시각에 방송이 둘이면 잘못 연결될 수 있어 담당자에게 맡깁니다.
+      if (row.results.length !== 1) continue;
 
       await env.DB.prepare(
         `INSERT INTO broadcast_channels (broadcast_id, channel, watch_url, external_id, source, verified_at)
@@ -56,7 +58,7 @@ export async function onRequestPost({ request, env }) {
            external_id = excluded.external_id,
            source = 'api',
            verified_at = datetime('now')`
-      ).bind(row.id, `https://www.youtube.com/watch?v=${it.id}`, it.id).run();
+      ).bind(row.results[0].id, `https://www.youtube.com/watch?v=${it.id}`, it.id).run();
 
       matched++;
     }
@@ -66,9 +68,9 @@ export async function onRequestPost({ request, env }) {
   } catch (e) {
     const msg = String(e).slice(0, 300);
     await log(env, 'youtube', 'error', 0, msg);
-    return json({ error: 'sync_failed', message: msg }, 500);
+    return json({ error: 'sync_failed', message: '유튜브 조회에 실패했습니다. 연동 정보를 확인해 주세요.' }, 502);
   }
-}
+});
 
 async function getAccessToken(env) {
   const res = await fetch('https://oauth2.googleapis.com/token', {

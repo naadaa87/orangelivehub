@@ -44,12 +44,19 @@ HMK 홀딩스그룹 라이브커머스 **고객용 홈페이지**입니다.
 ├── 404.html              오류 화면
 ├── sitemap.xml / robots.txt
 ├── _headers              보안 헤더 · 캐시 정책
-├── schema.sql            D1 스키마 (선택 · 별도 압축파일로 제공)
-├── functions/            Cloudflare Pages Functions (선택 · 별도 압축파일로 제공)
+├── login.html            로그인 · 회원가입 · 비밀번호 재설정
+├── mypage.html           마이페이지 (신청 내역 · 관심 방송 · 셀러 편성 신청)
+├── admin.html            관리자
+├── functions/            서버 기능 (Cloudflare Pages Functions)
+│   ├── _lib/             공통 코드 · 데이터베이스 구조 · KPI 계산
 │   └── api/
-│       ├── broadcasts.js   GET  편성 조회
-│       ├── leads.js        POST 신청·문의 접수
-│       └── sync/youtube.js POST 유튜브 방송 자동 연결
+│       ├── auth/         회원가입 · 로그인 · 비밀번호 · 탈퇴 · 최초 관리자 등록
+│       ├── my/           마이페이지
+│       ├── admin/        관리자 전용
+│       ├── site.js       홈페이지가 읽는 편성과 설정
+│       ├── leads.js      신청 · 문의 접수
+│       ├── track.js      방문 통계
+│       └── sync/youtube.js 유튜브 방송 링크 자동 연결
 └── assets/
     ├── css/style.css     디자인 시스템
     ├── js/data.js        ★ 콘텐츠 데이터 — 운영자가 고칠 파일
@@ -58,7 +65,7 @@ HMK 홀딩스그룹 라이브커머스 **고객용 홈페이지**입니다.
     └── img/              WebP 24종 (총 1.6MB)
 ```
 
-**운영 중 손댈 파일은 사실상 `assets/js/data.js` 하나입니다.** 나머지는 건드리지 않아도 됩니다.
+**방송 편성, 상단 안내, 오픈일은 관리자 화면(`/admin`)에서 바꿉니다.** 기획전·스튜디오 요금·FAQ처럼 자주 바뀌지 않는 내용은 `assets/js/data.js` 에 있습니다.
 
 ---
 
@@ -139,6 +146,8 @@ channels: {
 
 ### 5-2. 방송 추가
 
+> 관리자에서 편성을 한 건이라도 등록하거나 가져오면, 그때부터는 `data.js` 의 `broadcasts` 대신 관리자 편성이 표시됩니다.
+
 `broadcasts` 배열에 객체를 하나 넣으면 홈 레일·편성표·방송상세가 동시에 갱신됩니다.
 
 ```js
@@ -180,28 +189,50 @@ channels: {
 
 ---
 
-## 6. 폼 연동하기
+## 6. 관리자 · 회원 · KPI
 
-지금은 폼이 화면 안에서만 동작합니다. 제출하면 접수번호를 만들어 완료 화면을 보여줄 뿐,
-서버로 보내지는 않습니다. 실제 접수로 바꾸려면 `assets/js/app.js` 의 `initForms()` 안,
-아래 주석이 달린 자리에 요청을 넣으면 됩니다.
+### 6-1. 처음 한 번 연결하기 (브라우저에서만 진행)
 
-```js
-// 실제 연동 시: fetch(CFG.apiBase + '/v1/public/leads', {method:'POST', body: new FormData(f)})
-```
+1. **데이터베이스 만들기** — Cloudflare → Storage & databases → D1 → Create database → 이름 `orangeliveon`
+2. **홈페이지에 연결** — Workers & Pages → `orangelivehub` → Settings → Bindings → Add → D1 database → 이름 `DB`, 데이터베이스 `orangeliveon`
+3. **설정 키 등록** — 같은 Settings → Variables and secrets → Add → Secret → 이름 `ADMIN_SETUP_KEY`, 값은 직접 정한 12자 이상의 문구
+4. **다시 배포** — Deployments → 가장 위 배포의 `···` → Retry deployment
+5. `https://orangeliveon.com/admin` 에서 설정 키로 최고관리자를 등록
 
-연동 대상은 기획서 기준으로 다음과 같습니다.
+표는 첫 접속 때 자동으로 만들어집니다. 연결 전에는 편성은 `data.js` 내용으로 표시되고, 신청 폼은 "접수되지 않았습니다"라고 안내합니다.
 
-| 폼 | 접수 경로 | 기획서 Feature ID |
-|---|---|---|
-| 셀러 신청 | Live Hub Seller CRM | LVC-008 |
-| 브랜드·상품 제안 | ERP Product Proposal | LVC-009 |
-| 스튜디오 대관 문의 | Live Hub Resource Calendar | LVC-011 |
-| 방송 알림 신청 | Notification (마케팅 동의 확인) | LVC-005 |
-| 고객 문의 | 유형별 담당 팀 라우팅 | LVC-014 |
+최고관리자 비밀번호를 잊었을 때는 로그인 화면의 복구 메뉴에서 같은 설정 키로 새로 정합니다. 설정 키는 다른 사람에게 알려주지 마세요.
 
-Cloudflare Pages Functions를 쓴다면 `functions/api/leads.js` 를 만들어 같은 저장소에서 처리할 수 있습니다.
-이 경우 리드 데이터에 개인정보가 포함되므로, 저장 위치와 보유 기간을 `policy.html` 의 표와 반드시 맞춰주세요.
+### 6-2. 권한
+
+| 권한 | 할 수 있는 일 |
+|---|---|
+| 조회 전용 | KPI와 목록 조회. 개인정보는 가려지고 내려받을 수 없음 |
+| 운영자 | 접수 · 회원 · 셀러 심사 · 편성 · 성과 · 예약 · 설정 |
+| 최고관리자 | 위 전부 + 관리자 계정, 삭제, 활동 기록 |
+
+### 6-3. KPI 계산 기준
+
+| 지표 | 기준 |
+|---|---|
+| 방문자 | 하루 안의 중복을 뺀 방문 수를 기간만큼 더한 값. 검색 로봇 제외 |
+| 신청·문의 | 방송 알림 신청을 뺀 접수 건수 |
+| 평균 처리 시간 | 접수부터 완료·반려까지 |
+| 방송 | 확정 상태이고 종료 시각이 지난 방송 |
+| 구매전환율 | 주문 ÷ 시청자 |
+| 평균 주문금액 | 방송 매출 ÷ 주문 |
+| 비용 차감 후 | 매출 − 취소·환불 − 입력한 비용 |
+| 스튜디오 가동률 | 확정 방송과 확정 대관 시간 ÷ (3실 × 하루 13시간 × 일수) |
+
+시청자·주문·매출은 채널 관리 화면의 숫자를 **편성·방송 성과**에 직접 입력해야 집계됩니다.
+
+### 6-4. 아직 연결되지 않은 것
+
+이메일·문자 자동 발송은 없습니다. 방송 알림은 구독자 명단을 내려받아 발송 서비스에서 보내고, 비밀번호 재설정 링크는 관리자가 발급해 본인에게 전달합니다.
+
+### 6-5. 개인정보
+
+접수 내역은 완료·반려 처리 후 3년이 지나면 자동으로 삭제됩니다. 수집 항목이나 보유 기간을 바꿀 때는 `policy.html` 의 표도 함께 고쳐야 합니다.
 
 ---
 
@@ -320,37 +351,12 @@ curl -I https://orangeliveon.com/schedule.html  # 308 → /schedule (정상)
 | **카카오** | 담당자 등록 | 공개 API 없음 |
 | **틱톡** | 승인 후 연동 | TikTok Shop Partner API 이용에 파트너 승인이 필요합니다 |
 
-`_headers`만 있는 지금 상태로도 사이트는 완전히 동작합니다. 아래는 **선택 사항**이며,
-붙이지 않아도 기존 화면은 그대로입니다.
+데이터베이스 연결은 6-1을 따릅니다.
 
-### 12-1. D1 만들고 연결하기
-
-```bash
-npx wrangler d1 create orangeliveon
-npx wrangler d1 execute orangeliveon --remote --file=./schema.sql
-```
-
-Cloudflare 대시보드 → 프로젝트 → **Settings → Bindings → D1 database** 에서
-변수 이름 `DB`, 데이터베이스 `orangeliveon` 로 연결합니다.
-
-연결 전에는 `/api/broadcasts` 가 501을 돌려주고, 홈페이지는 `data.js` 의 정적 데이터로 계속 동작합니다.
-**연결에 실패해도 사이트가 깨지지 않는 구조입니다.**
-
-### 12-2. 편성을 API에서 받아오기
-
-`assets/js/data.js` 의 `apiBase` 를 채우면 됩니다.
-
-```js
-config: { apiBase: 'https://orangeliveon.com' }
-```
-
-`/api/broadcasts` 응답은 `data.js` 의 `broadcasts` 배열과 같은 모양이라 화면 코드를 고칠 필요가 없습니다.
-확인(`verified_at`)이 끝난 링크만 `channelLinks` 로 내려가고, 미확인 링크는 화면에서 비활성으로 표시됩니다.
-
-### 12-3. 유튜브 자동 연결
+### 11-1. 유튜브 자동 연결
 
 Google Cloud Console에서 OAuth 클라이언트를 만들고, 방송을 올릴 채널 계정으로
-`https://www.googleapis.com/auth/youtube` 범위의 refresh token을 한 번 발급받습니다.
+`https://www.googleapis.com/auth/youtube.readonly` 범위의 refresh token을 한 번 발급받습니다.
 
 Pages → **Settings → Variables and secrets** 에 넣을 값:
 
@@ -360,9 +366,8 @@ Pages → **Settings → Variables and secrets** 에 넣을 값:
 | `YT_CLIENT_SECRET` | 시크릿 (Secret으로 저장) |
 | `YT_REFRESH_TOKEN` | refresh token (Secret으로 저장) |
 | `SYNC_TOKEN` | 동기화 호출용 임의 문자열 (Secret으로 저장) |
-| `SALT` | 접수 IP 해시용 임의 문자열 (Secret으로 저장) |
 
-호출은 이렇게 합니다.
+관리자 → 홈페이지 설정의 **지금 가져오기** 버튼으로 실행합니다. 외부 예약 도구에서 자동으로 돌릴 때는 이렇게 호출합니다.
 
 ```bash
 curl -X POST https://orangeliveon.com/api/sync/youtube \
@@ -370,31 +375,10 @@ curl -X POST https://orangeliveon.com/api/sync/youtube \
 ```
 
 편성표의 날짜·시각과 유튜브 예약 방송의 시각이 일치하면 자동으로 연결됩니다.
-Cron으로 10분마다 돌리면 편성표가 알아서 최신 상태를 유지합니다.
 
-### 12-4. 네이버·카카오 링크 등록
+### 11-2. 네이버·카카오·틱톡 링크 등록
 
-담당자가 방송 링크를 확인한 뒤 넣습니다. `verified_at` 이 채워져야 화면에서 링크가 열립니다.
-
-```sql
-INSERT INTO broadcast_channels (broadcast_id, channel, watch_url, source, verified_at)
-VALUES ('B2610011', 'naver', 'https://shoppinglive.naver.com/lives/000000', 'manual', datetime('now'))
-ON CONFLICT(broadcast_id, channel) DO UPDATE
-  SET watch_url = excluded.watch_url, verified_at = datetime('now');
-```
-
-### 12-5. 폼을 실제 접수로 바꾸기
-
-`assets/js/app.js` 의 `initForms()` 안 주석 자리에서 `/api/leads` 로 POST하면 됩니다.
-`kind` 값은 `seller` · `brand` · `studio` · `notify` · `inquiry` 중 하나입니다.
-
-접수 엔드포인트는 개인정보를 다루므로 세 가지를 지킵니다.
-
-- 동의(`agree`) 없이는 저장하지 않습니다
-- 광고성 정보 수신은 `marketing` 동의로만 처리합니다
-- 접속 IP는 원문 대신 해시만 남깁니다
-
-저장 항목과 보유 기간은 `policy.html` 의 표와 **반드시 일치시켜야 합니다.** 한쪽만 바꾸면 고지 위반이 됩니다.
+관리자 → 편성·방송 성과에서 방송을 열고 채널 옆에 시청 주소를 붙여 넣습니다. 저장하면 편성표의 채널 버튼이 열립니다.
 
 ---
 
@@ -506,4 +490,3 @@ npx serve .
 이 사이트에는 실행 파일이 없습니다. 그래도 백신이 코드 모양만 보고 오해하는 경우가 있어 아래 원칙을 지킵니다.
 
 - 브라우저에서 파일을 만들어 자동으로 내려받게 하는 코드를 쓰지 않습니다. 캘린더 담기는 구글 캘린더 일정 추가 화면을 여는 방식입니다
-- 서버용 코드(`functions/`, `schema.sql`)는 인증 관련 단어가 들어 있어 사이트 본체와 따로 압축해 전달합니다

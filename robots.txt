@@ -2,6 +2,8 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /admin
+Disallow: /mypage
 
 # 검색엔진과 AI 검색
 User-agent: OAI-SearchBot
@@ -17,5 +19,7 @@ User-agent: Googlebot
 User-agent: Applebot
 Allow: /
 Disallow: /api/
+Disallow: /admin
+Disallow: /mypage
 
 Sitemap: https://orangeliveon.com/sitemap.xml

@@ -46,9 +46,7 @@
 
   /* 방송 상태 계산 — 날짜 기준 (오픈 전에는 전부 예정) */
   function calcStatus(b) {
-    var n = new Date();
-    var s = parseDate(b.date); s.setHours(+b.start.split(':')[0], +b.start.split(':')[1], 0, 0);
-    var e = parseDate(b.date); e.setHours(+b.end.split(':')[0], +b.end.split(':')[1], 0, 0);
+    var n = new Date(), s = toUTC(b.date, b.start), e = toUTC(b.date, b.end);
     if (n >= s && n <= e) return 'live';
     if (n > e) return 'ended';
     return 'scheduled';
@@ -69,22 +67,38 @@
     return '<span class="state state--plan">계획</span>';
   }
 
+  /* 다가오는 방송을 먼저, 없으면 등록된 순서대로 */
+  function upcoming(n) {
+    var all = D.broadcasts || [];
+    var next = all.filter(function (b) { return calcStatus(b) !== 'ended'; });
+    return (next.length ? next : all).slice(0, n);
+  }
+
+  function linksReady() {
+    return CFG.channelLinksReady || (D.broadcasts || []).some(function (b) {
+      return calcStatus(b) !== 'ended' && b.channelLinks && Object.keys(b.channelLinks).length;
+    });
+  }
+
+  /* 방송에 연결된 채널 목록 — 방송별로 확인된 링크가 있으면 그 주소로 엽니다. */
+  function chips(b, compact) {
+    return b.channels.map(function (k) { return chChip(k, compact, (b.channelLinks || {})[k]); }).join('');
+  }
+
   /* 채널 칩 — 링크가 확정되지 않으면 비활성 (LVC-001) */
   var CH_SHORT = { naver: '네이버', youtube: '유튜브', kakao: '카카오', tiktok: '틱톡' };
 
-  function chChip(key, compact) {
+  function chChip(key, compact, link) {
     var c = (D.channels || {})[key];
     if (!c) return '';
     var label = compact ? (CH_SHORT[key] || c.name) : c.name;
-    var ready = CFG.channelLinksReady && c.url;
+    var url = link || (CFG.channelLinksReady && c.url);
     var mark = '<span class="pill__ch" style="background:' + c.color + (c.textDark ? ';color:#0D1B2A' : '') + '">' + c.short + '</span>';
-    if (ready) {
-      return '<a class="pill pill--on" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + mark + esc(label) + '</a>';
+    if (url && /^https:\/\//.test(url)) {
+      return '<a class="pill pill--on" data-ch="' + esc(key) + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + mark + esc(label) + '</a>';
     }
-    return '<span class="pill pill--off" title="' + esc(c.name) + ' · 채널 계정 확정 후 공개됩니다">' + mark + esc(label) + '</span>';
+    return '<span class="pill pill--off" title="' + esc(c.name) + ' · 링크 확인 후 공개됩니다">' + mark + esc(label) + '</span>';
   }
-
-  function chChipSmall(key) { return chChip(key, true); }
 
 
   /* ---------- 캘린더 담기 ----------
@@ -149,6 +163,7 @@
     var b = (D.broadcasts || []).filter(function (x) { return x.id === id; })[0];
     if (!b) return;
     e.preventDefault();
+    track({ event: el.dataset.ics ? 'calendar_add' : 'share' });
     if (el.dataset.ics) window.open(calendarURL(b), '_blank', 'noopener');
     else shareBroadcast(b, el);
   });
@@ -169,10 +184,29 @@
   /* ---------- 오픈 D-day ---------- */
   function initDday() {
     var n = dday(CFG.openDate);
-    var txt = n > 0 ? 'D-' + n : (n === 0 ? 'D-DAY' : '오픈');
-    $$('[data-dday]').forEach(function (el) { el.textContent = txt; });
+    if (n >= 0) {
+      $$('[data-dday]').forEach(function (el) { el.textContent = n > 0 ? 'D-' + n : 'D-DAY'; });
+    } else {
+      // 예정일이 지난 뒤에는 남은 날짜 대신 날짜 자체를 보여줍니다.
+      $$('.hero__stat [data-dday]').forEach(function (el) {
+        el.textContent = CFG.openDate.slice(2).replace(/-/g, '.');
+        var dt = el.parentNode.querySelector('dt'); if (dt) dt.textContent = '정식 오픈 예정일';
+      });
+      $$('.statusbar__txt').forEach(function (el) {
+        if (el.querySelector('[data-dday]')) el.textContent = '방송 일정은 편성표에서 확인하세요';
+      });
+    }
     $$('[data-opendate]').forEach(function (el) { el.textContent = fmtDateLong(CFG.openDate); });
     $$('[data-asof]').forEach(function (el) { el.textContent = CFG.asOf; });
+
+    if (CFG.statusText) $$('.statusbar__live').forEach(function (el) { el.lastChild.textContent = CFG.statusText; });
+    if (CFG.noticeText) $$('.statusbar__in').forEach(function (el) {
+      var live = el.querySelector('.statusbar__live'), t = document.createElement(CFG.noticeUrl ? 'a' : 'span');
+      t.textContent = CFG.noticeText;
+      if (CFG.noticeUrl) t.href = CFG.noticeUrl; else t.className = 'statusbar__txt';
+      while (live.nextSibling) live.nextSibling.remove();
+      el.appendChild(t);
+    });
   }
 
   /* ---------- 스크롤 리빌 ---------- */
@@ -201,7 +235,7 @@
   function initRail() {
     var box = $('#rail');
     if (!box) return;
-    var list = (D.broadcasts || []).slice(0, 8);
+    var list = upcoming(8);
     box.innerHTML = list.map(function (b) {
       var st = calcStatus(b);
       return '<article class="slot slot--' + (st === 'live' ? 'live' : 'soon') + '">' +
@@ -213,6 +247,18 @@
         '<div class="slot__st">' + stateBadge(st) + '</div>' +
         '</article>';
     }).join('');
+  }
+
+  /* ---------- 홈 대표 방송 (관리자에서 편성을 등록한 경우) ---------- */
+  function initHero() {
+    var box = $('.hero .stack__main'), b = upcoming(1)[0];
+    if (!box || !D.managed || !b || calcStatus(b) === 'ended') return;
+    var img = $('img', box);
+    img.src = 'assets/img/' + b.thumb; img.alt = b.title + ' 방송 이미지';
+    $('.stack__top', box).innerHTML = stateBadge(calcStatus(b)) + '<span class="stack__view">' + esc(fmtDate(b.date) + ' ' + b.dow + ' · ' + b.start) + '</span>';
+    $('.stack__cap', box).innerHTML = '<b><a href="broadcast.html?id=' + esc(b.id) + '">' + esc(b.title) + '</a></b><span>' + esc([b.cat, b.studio].filter(Boolean).join(' · ')) + '</span>';
+    $('.stack__foot', box).innerHTML = chips(b);
+    $('.rail__sub').textContent = '다가오는 방송 일정';
   }
 
   /* ---------- 방송 카드 ---------- */
@@ -233,7 +279,7 @@
       '<div class="card__foot">' +
       '<span class="card__host">' + esc(b.host) + ' · ' + esc(b.studio) + '</span>' +
       '</div>' +
-      '<div class="card__foot" style="border:0;padding-top:2px;gap:5px">' + b.channels.map(chChipSmall).join('') + '</div>' +
+      '<div class="card__foot" style="border:0;padding-top:2px;gap:5px">' + chips(b, true) + '</div>' +
       '</div></article>';
   }
 
@@ -251,10 +297,11 @@
       '<div class="row__sub">' + esc(b.host) + '<i></i>' + esc(b.studio) + '<i></i>' + esc(b.seller) + '</div>' +
       '</div>' +
       '<div class="row__side">' + stateBadge(st) +
-      '<div class="row__ch">' + b.channels.map(chChipSmall).join('') + '</div>' +
+      '<div class="row__ch">' + chips(b, true) + '</div>' +
       '<div class="row__act">' +
       '<button type="button" class="minibtn" data-ics="' + esc(b.id) + '">' + ICO.cal + '캘린더</button>' +
       '<button type="button" class="minibtn" data-share="' + esc(b.id) + '">' + ICO.share + '공유</button>' +
+      '<button type="button" class="minibtn" data-fav="' + esc(b.id) + '" aria-pressed="false">관심</button>' +
       '</div></div>' +
       (b.note ? '<div class="row__note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><span>' + esc(b.note) + '</span></div>' : '') +
       '</article>';
@@ -264,7 +311,7 @@
   function initHomeSchedule() {
     var box = $('#homeSchedule');
     if (!box) return;
-    box.innerHTML = (D.broadcasts || []).slice(0, 4).map(bcard).join('');
+    box.innerHTML = upcoming(4).map(bcard).join('');
   }
 
   /* ---------- 편성표 페이지 ---------- */
@@ -312,6 +359,7 @@
           '<span>' + esc(dw) + '요일</span><em>' + groups[d].length + '개 방송</em></div>';
         return head + groups[d].sort(function (a, b) { return a.start < b.start ? -1 : 1; }).map(brow).join('');
       }).join('');
+      paintFavs();
     }
 
     // 로딩 스켈레톤 → 렌더 (실제 API 연동 시 fetch 대기 구간)
@@ -366,7 +414,7 @@
       '<span class="split__cap">' + esc(b.studio) + ' · 브랜드 컨셉 이미지</span>' +
       '</div>' +
       '<div>' +
-      '<div class="btn-row" style="gap:8px">' + stateBadge(st) + planBadge() + '<span class="tag">' + esc(b.cat) + '</span></div>' +
+      '<div class="btn-row" style="gap:8px">' + stateBadge(st) + (b.plan === false ? '' : planBadge()) + '<span class="tag">' + esc(b.cat) + '</span></div>' +
       '<h1 style="font-size:clamp(26px,3.4vw,36px);font-weight:800;letter-spacing:-.04em;line-height:1.3;margin-top:18px">' + esc(b.title) + '</h1>' +
       '<dl class="hero__meta" style="margin-top:26px;padding-top:22px">' +
       '<div class="hero__stat"><dt>방송일</dt><dd class="mono" style="font-size:19px">' + esc(b.date.replace(/-/g, '.')) + ' <span>' + esc(b.dow) + '</span></dd></div>' +
@@ -374,13 +422,14 @@
       '<div class="hero__stat"><dt>진행</dt><dd style="font-family:var(--f-sans);font-size:19px">' + esc(b.host) + '</dd></div>' +
       '</dl>' +
       '<div class="mt-32"><h2 style="font-size:15px;font-weight:700;margin-bottom:12px">시청 채널</h2>' +
-      '<div class="btn-row" style="gap:8px">' + b.channels.map(chChip).join('') + '</div>' +
+      '<div class="btn-row" style="gap:8px">' + chips(b) + '</div>' +
       '<p style="font-size:13.5px;color:var(--ink-3);margin-top:12px">' +
-      (CFG.channelLinksReady ? '채널을 누르면 해당 플랫폼으로 이동합니다.' : '채널 계정이 확정되면 링크가 열립니다. 방송 시작 30분 전부터 이동할 수 있습니다.') +
+      (b.channelLinks && Object.keys(b.channelLinks).length ? '채널을 누르면 해당 플랫폼으로 이동합니다.' : '채널 계정이 확정되면 링크가 열립니다. 방송 시작 30분 전부터 이동할 수 있습니다.') +
       '</p></div>' +
       '<div class="btn-row mt-32">' +
       '<button type="button" class="btn btn--primary" data-ics="' + esc(b.id) + '">' + ICO.cal + ' 구글 캘린더에 담기</button>' +
-      '<button type="button" class="btn btn--line" data-share="' + esc(b.id) + '">' + ICO.share + ' 공유하기</button></div>' +
+      '<button type="button" class="btn btn--line" data-share="' + esc(b.id) + '">' + ICO.share + ' 공유하기</button>' +
+      '<button type="button" class="btn btn--line" data-fav="' + esc(b.id) + '" aria-pressed="false">관심 방송 담기</button></div>' +
       '<p style="font-size:13px;color:var(--ink-3);margin-top:12px">구글 캘린더에 일정으로 담깁니다. 알림 시간은 캘린더 설정을 따릅니다. 문자나 이메일 안내를 원하시면 <a href="support.html?type=broadcast" style="color:var(--o-600);text-decoration:underline">방송 알림</a>을 신청해 주세요.</p>' +
       '</div></div>' +
 
@@ -514,7 +563,72 @@
     });
   }
 
+  /* ---------- 서버 통신 ---------- */
+  function api(url, data) {
+    return fetch(url, data ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) } : {})
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.ok) return j;
+          var e = new Error(j.message || '연결에 문제가 있습니다.'); e.code = j.error || 'server_error'; throw e;
+        });
+      });
+  }
+
+  /* 방문·행동 집계 (개인 식별 정보 없음) */
+  function track(d) {
+    try {
+      fetch('/api/track', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) }).catch(function () {});
+    } catch (e) { /* 집계 실패가 화면에 영향을 주지 않습니다 */ }
+  }
+  function initTrack() {
+    if (navigator.webdriver) return;
+    var ref = '';
+    try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
+    track({ page: location.pathname.replace(/^\/|\.html$|\/$/g, '').replace(/^index$/, '') || 'home', ref: ref === location.hostname ? '' : ref });
+    var sim = $('#simulator');
+    if (sim) sim.addEventListener('change', function () { track({ event: 'sim_use' }); }, { once: true });
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('a[data-ch]');
+      if (a) track({ event: 'channel_click', label: a.dataset.ch });
+    });
+  }
+
+  /* ---------- 회원 ---------- */
+  function signedIn() { try { return localStorage.getItem('olv_in') === '1'; } catch (e) { return false; } }
+  function initMember() {
+    if (!signedIn()) return;
+    $$('[data-account]').forEach(function (a) { a.textContent = '마이페이지'; a.href = '/mypage'; });
+    if ($('[data-fav]') || $('#scheduleList')) {
+      api('/api/my/overview').then(function (r) { FAVS = r.favorites; paintFavs(); }).catch(function (e) {
+        if (e.code === 'login_required') try { localStorage.removeItem('olv_in'); } catch (x) {}
+      });
+    }
+  }
+  var FAVS = [];
+  function paintFavs() {
+    $$('[data-fav]').forEach(function (b) {
+      var on = FAVS.indexOf(b.dataset.fav) >= 0, small = b.classList.contains('minibtn');
+      b.setAttribute('aria-pressed', on);
+      b.textContent = small ? (on ? '관심 해제' : '관심') : (on ? '관심 방송에서 빼기' : '관심 방송 담기');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-fav]');
+    if (!b) return;
+    var id = b.dataset.fav, on = FAVS.indexOf(id) < 0;
+    var toLogin = function () { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); };
+    if (!signedIn()) return toLogin();
+    api('/api/my/favorites', { id: id, on: on }).then(function () {
+      FAVS = FAVS.filter(function (x) { return x !== id; });
+      if (on) FAVS.push(id);
+      paintFavs();
+    }).catch(function (x) { if (x.code === 'login_required') toLogin(); });
+  });
+
   /* ---------- 폼 검증 + 제출 ---------- */
+  var KIND = { SLR: 'seller', BRD: 'brand', STD: 'studio', NTF: 'notify', INQ: 'inquiry' };
+  var MULTI = ['cat', 'ch', 'opt'];
+
   function initForms() {
     $$('form[data-validate]').forEach(function (f) {
       f.setAttribute('novalidate', '');
@@ -544,17 +658,30 @@
           return;
         }
 
-        // 실제 연동 시: fetch(CFG.apiBase + '/v1/public/leads', {method:'POST', body: new FormData(f)})
-        var no = f.dataset.prefix + '-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' +
-          String(Math.floor(Math.random() * 9000) + 1000);
-        var done = $('#' + f.dataset.done);
-        if (done) {
-          var slot = $('[data-no]', done);
-          if (slot) slot.textContent = '접수번호 ' + no;
-          f.classList.add('hidden');
-          done.classList.add('is-on');
-          done.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        var data = { kind: KIND[f.dataset.prefix] };
+        new FormData(f).forEach(function (v, k) {
+          if (MULTI.indexOf(k) >= 0 && f.querySelector('input[type=checkbox][name="' + k + '"]')) (data[k] = data[k] || []).push(v);
+          else data[k] = v;
+        });
+        var btn = $('button[type=submit]', f), label = btn.innerHTML, msg = $('.form__msg', f);
+        if (!msg) {
+          msg = document.createElement('p');
+          msg.className = 'form__msg'; msg.setAttribute('role', 'alert');
+          btn.closest('.btn-row').before(msg);
         }
+        msg.textContent = '';
+        btn.disabled = true; btn.textContent = '보내는 중입니다';
+
+        // 서버에 저장된 것이 확인된 경우에만 접수 완료를 보여줍니다.
+        api('/api/leads', data).then(function (r) {
+          var done = $('#' + f.dataset.done), slot = done && $('[data-no]', done);
+          if (slot) slot.textContent = '접수번호 ' + r.ref_no;
+          f.classList.add('hidden');
+          if (done) { done.classList.add('is-on'); done.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        }).catch(function (e) {
+          msg.textContent = (e.code && e.code !== 'not_configured' && e.code !== 'server_error' ? e.message :
+            '지금은 온라인 접수를 받을 수 없습니다.') + ' 입력하신 내용은 아직 접수되지 않았습니다.';
+        }).then(function () { btn.disabled = false; btn.innerHTML = label; });
       });
     });
   }
@@ -640,18 +767,30 @@
 
   /* ---------- 외부 연동 상태 안내 ---------- */
   function initChannelNotice() {
-    if (CFG.channelLinksReady) return;
+    if (linksReady()) return;
     $$('[data-channel-notice]').forEach(function (el) { el.classList.remove('hidden'); });
   }
 
   /* ---------- 부팅 ---------- */
+  /* 관리자에서 바꾼 편성과 설정을 읽어옵니다. 늦거나 실패하면 data.js 의 내용으로 엽니다. */
+  function loadSite() {
+    var wait = new Promise(function (ok) { setTimeout(ok, 1800); });
+    var got = api('/api/site').then(function (r) {
+      ['openDate', 'statusText', 'noticeText', 'noticeUrl'].forEach(function (k) { if (r.settings[k]) CFG[k] = r.settings[k]; });
+      if (r.managed) { D.managed = true; D.broadcasts = r.broadcasts; CFG.asOf = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); }
+    }).catch(function () {});
+    return Promise.race([got, wait]);
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
-    initNav(); initDday(); initReveal(); initAcc();
-    initRail(); initHomeSchedule(); initSchedule(); initBroadcast();
-    initCollections(); initReplay(); initFaq(); initFaqHome();
-    initTabs(); initForms(); initTypePreset(); initStudio();
-    initFulfillment(); initRoadmap(); initSellerBenefits(); initChannelNotice();
+    initNav(); initReveal(); initAcc(); initTabs(); initForms(); initTypePreset(); initTrack();
     var y = document.getElementById('year');
     if (y) y.textContent = new Date().getFullYear();
+
+    loadSite().then(function () {
+      initDday(); initHero(); initRail(); initHomeSchedule(); initSchedule(); initBroadcast();
+      initCollections(); initReplay(); initFaq(); initFaqHome(); initStudio();
+      initFulfillment(); initRoadmap(); initSellerBenefits(); initChannelNotice(); initMember();
+    });
   });
 })();

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>로그인·회원가입 - 오렌지 라이브 커머스</title>
+<meta name="description" content="오렌지 라이브 커머스 로그인과 회원가입">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="same-origin">
+<meta name="theme-color" content="#FF6A00">
+<link rel="icon" href="/assets/img/favicon.png" type="image/png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/assets/css/style.css?v=20261223b">
+</head>
+<body>
+<a class="skip" href="#main">본문 바로가기</a>
+<div class="statusbar">
+  <div class="wrap statusbar__in">
+    <span class="statusbar__live"><i aria-hidden="true"></i>오픈 준비 중</span>
+    <span class="statusbar__sep" aria-hidden="true"></span>
+    <span class="statusbar__txt">첫 방송까지 <span class="statusbar__dday" data-dday>D-</span></span>
+    <span class="statusbar__more"><span class="statusbar__txt">· 셀러와 브랜드를 모집하고 있습니다</span>
+    <span class="statusbar__sep" aria-hidden="true"></span>
+    <a href="/seller">입점 신청하기</a></span>
+  </div>
+</div>
+
+<header class="hd">
+  <div class="wrap hd__in">
+    <a class="logo " href="/" aria-label="오렌지 라이브 커머스 홈">
+  <img class="logo__mark" src="/assets/img/mascot.webp" alt="" width="40" height="40">
+  <span class="logo__txt">
+    <span class="logo__ko"><em>오렌지</em> 라이브 커머스</span>
+    <span class="logo__en">Orange Live On</span>
+  </span>
+</a>
+    <nav class="nav" aria-label="주요 메뉴">
+    <a href="/schedule">편성표</a>
+    <a href="/products">상품·기획전</a>
+    <a href="/replay">다시보기</a>
+    <a href="/studio">스튜디오</a>
+    <a href="/fulfillment">물류·보관</a>
+    <a href="/seller">셀러·브랜드</a>
+    <a href="/support">고객지원</a>
+    </nav>
+    <div class="hd__cta">
+      <a class="hd__acc" data-account href="/login">로그인</a>
+      <a class="btn btn--primary btn--sm" href="/support?type=broadcast">오픈 알림 신청</a>
+      <button class="burger" id="burger" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="mnav"><span></span></button>
+    </div>
+  </div>
+  <nav class="mnav" id="mnav" aria-label="모바일 메뉴">
+  <a href="/schedule">편성표<span aria-hidden="true">→</span></a>
+  <a href="/products">상품·기획전<span aria-hidden="true">→</span></a>
+  <a href="/replay">다시보기<span aria-hidden="true">→</span></a>
+  <a href="/studio">스튜디오<span aria-hidden="true">→</span></a>
+  <a href="/fulfillment">물류·보관<span aria-hidden="true">→</span></a>
+  <a href="/seller">셀러·브랜드<span aria-hidden="true">→</span></a>
+  <a href="/support">고객지원<span aria-hidden="true">→</span></a>
+    <div class="mnav__cta">
+      <a class="btn btn--line" data-account href="/login">로그인·회원가입</a>
+      <a class="btn btn--primary" href="/support?type=broadcast">오픈 알림 신청</a>
+      <a class="btn btn--line" href="/seller">셀러·브랜드 입점 신청</a>
+    </div>
+  </nav>
+</header>
+<main id="main" class="sec sec--gray" style="min-height:62vh">
+  <div class="wrap">
+    <div class="acct">
+      <div id="authTabs" class="tabs" role="tablist">
+        <button type="button" role="tab" data-view="login" aria-selected="true">로그인</button>
+        <button type="button" role="tab" data-view="signup" aria-selected="false">회원가입</button>
+      </div>
+
+      <form class="form" data-auth="login">
+        <h1 class="sr">로그인</h1>
+        <div class="field"><label class="field__lb" for="l1">이메일 <i aria-hidden="true">*</i></label><input class="inp" id="l1" name="email" type="email" required autocomplete="username"></div>
+        <div class="field"><label class="field__lb" for="l2">비밀번호 <i aria-hidden="true">*</i></label><input class="inp" id="l2" name="password" type="password" required autocomplete="current-password"></div>
+        <p class="form__msg" role="alert"></p>
+        <button class="btn btn--primary btn--block" type="submit">로그인</button>
+        <p class="field__hint">비밀번호를 잊으셨다면 <a href="/support?type=account#contact" style="color:var(--o-700);text-decoration:underline">회원·계정 문의</a>를 남겨 주세요. 본인 확인 후 재설정 링크를 보내드립니다.</p>
+      </form>
+
+      <form class="form hidden" data-auth="signup">
+        <h1 class="sr">회원가입</h1>
+        <div class="field"><span class="field__lb">가입 유형</span>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="type" value="member" checked><span>일반 회원</span></label>
+            <label class="opt"><input type="radio" name="type" value="seller"><span>셀러·브랜드 회원</span></label>
+          </div>
+          <span class="field__hint" id="typeHint">관심 방송을 모아 보고, 신청 내역을 확인할 수 있습니다.</span></div>
+        <div class="field"><label class="field__lb" for="j1">이메일 <i aria-hidden="true">*</i></label><input class="inp" id="j1" name="email" type="email" required autocomplete="username" maxlength="160"></div>
+        <div class="field"><label class="field__lb" for="j2">비밀번호 <i aria-hidden="true">*</i></label><input class="inp" id="j2" name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="100"><span class="field__hint">영문과 숫자를 포함해 8자 이상</span></div>
+        <div class="field"><label class="field__lb" for="j3">비밀번호 확인 <i aria-hidden="true">*</i></label><input class="inp" id="j3" name="password2" type="password" required autocomplete="new-password" maxlength="100"></div>
+        <div class="field"><label class="field__lb" for="j4">이름 <i aria-hidden="true">*</i></label><input class="inp" id="j4" name="name" type="text" required autocomplete="name" maxlength="60"></div>
+        <div class="field"><label class="field__lb" for="j5">휴대폰 번호</label><input class="inp" id="j5" name="tel" type="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="20"><span class="field__hint">일반 회원은 선택, 셀러 회원은 필수입니다.</span></div>
+        <div id="sellerOnly" class="form hidden">
+          <div class="field"><label class="field__lb" for="j6">상호 또는 법인명</label><input class="inp" id="j6" name="company" type="text" maxlength="100"></div>
+          <div class="field"><label class="field__lb" for="j7">사업자등록번호</label><input class="inp" id="j7" name="bizno" type="text" inputmode="numeric" placeholder="000-00-00000" maxlength="12"><span class="field__hint">아직 없으면 비워두셔도 됩니다. 심사 단계에서 확인합니다.</span></div>
+        </div>
+        <div class="field"><span class="field__lb">관심 카테고리</span><div class="opts"><label class="opt"><input type="checkbox" name="categories" value="뷰티"><span>뷰티</span></label><label class="opt"><input type="checkbox" name="categories" value="패션·잡화"><span>패션·잡화</span></label><label class="opt"><input type="checkbox" name="categories" value="신선식품"><span>신선식품</span></label><label class="opt"><input type="checkbox" name="categories" value="생활·주방"><span>생활·주방</span></label><label class="opt"><input type="checkbox" name="categories" value="건강식품"><span>건강식품</span></label><label class="opt"><input type="checkbox" name="categories" value="가전·디지털"><span>가전·디지털</span></label></div></div>
+        <div class="field" style="gap:12px">
+          <label class="chk"><input type="checkbox" name="age" required><span>만 14세 이상입니다. (필수)</span></label>
+          <label class="chk"><input type="checkbox" name="terms" required><span><a href="/policy" target="_blank">이용약관</a>에 동의합니다. (필수)</span></label>
+          <label class="chk"><input type="checkbox" name="privacy" required><span><a href="/policy#privacy" target="_blank">개인정보 수집·이용</a>에 동의합니다. (필수)</span></label>
+          <label class="chk"><input type="checkbox" name="marketing"><span>방송 특가와 이벤트 등 광고성 정보 수신에 동의합니다. (선택)</span></label>
+        </div>
+        <p class="form__msg" role="alert"></p>
+        <button class="btn btn--primary btn--block" type="submit">가입하기</button>
+      </form>
+
+      <form class="form hidden" data-auth="reset">
+        <h1 style="font-size:24px;font-weight:800;letter-spacing:-.03em">새 비밀번호 설정</h1>
+        <div class="field"><label class="field__lb" for="r1">새 비밀번호 <i aria-hidden="true">*</i></label><input class="inp" id="r1" name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="100"><span class="field__hint">영문과 숫자를 포함해 8자 이상</span></div>
+        <div class="field"><label class="field__lb" for="r2">새 비밀번호 확인 <i aria-hidden="true">*</i></label><input class="inp" id="r2" name="password2" type="password" required autocomplete="new-password" maxlength="100"></div>
+        <p class="form__msg" role="alert"></p>
+        <button class="btn btn--primary btn--block" type="submit">비밀번호 저장</button>
+      </form>
+    </div>
+  </div>
+</main>
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft__top">
+      <div class="ft__brand">
+        <a class="logo ft__logo" href="/" aria-label="오렌지 라이브 커머스 홈">
+  <img class="logo__mark" src="/assets/img/mascot.webp" alt="" width="40" height="40">
+  <span class="logo__txt">
+    <span class="logo__ko"><em>오렌지</em> 라이브 커머스</span>
+    <span class="logo__en">Orange Live On</span>
+  </span>
+</a>
+        <p>라이브 방송이 어디서 열리는지 알려주고, 셀러와 브랜드가 방송을 준비하도록 돕는 라이브커머스 통합 안내 서비스입니다.</p>
+        <div class="ft__ch">
+          <span class="ft__pill">네이버 쇼핑라이브</span>
+          <span class="ft__pill">유튜브 쇼핑</span>
+          <span class="ft__pill">카카오 쇼핑라이브</span>
+          <span class="ft__pill">틱톡샵</span>
+        </div>
+      </div>
+      <div>
+        <h4>방송 보기</h4>
+        <ul>
+          <li><a href="/schedule">LIVE 편성표</a></li>
+          <li><a href="/products">상품·기획전</a></li>
+          <li><a href="/replay">다시보기</a></li>
+          <li><a href="/support?type=broadcast">방송 알림 신청</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>함께하기</h4>
+        <ul>
+          <li><a href="/seller">셀러 신청</a></li>
+          <li><a href="/seller#brand">브랜드·상품 제안</a></li>
+          <li><a href="/studio">스튜디오 소개</a></li>
+          <li><a href="/studio#booking">대관 문의</a></li>
+          <li><a href="/fulfillment">물류·보관 연계</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>HMK 홀딩스그룹</h4>
+        <ul>
+          <li><a href="https://www.hmkholdings.com" target="_blank" rel="noopener">HMK 홀딩스그룹</a></li>
+          <li><a href="https://orange1000.com" target="_blank" rel="noopener">오렌지 창고마켓</a></li>
+          <li><a href="https://hmkstorage.com" target="_blank" rel="noopener">오렌지 공유창고</a></li>
+          <li><a href="https://orangemembership.com" target="_blank" rel="noopener">오렌지 멤버십</a></li>
+          <li><a href="https://hmkpartner.com" target="_blank" rel="noopener">HMK 사업파트너 모집</a></li>
+          <li><a href="https://kimjaedong.com" target="_blank" rel="noopener">김재동 회장</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="ft__bot">
+      <div class="ft__legal">
+        <b>오렌지 라이브 커머스</b>(Orange Live On)는 <a href="https://www.hmkholdings.com" target="_blank" rel="noopener">HMK 홀딩스그룹</a>의 라이브커머스 부문 브랜드입니다. HMK 홀딩스그룹은 라이브커머스, 창고형 할인매장 <a href="https://orange1000.com" target="_blank" rel="noopener">오렌지 창고마켓</a>, <a href="https://hmkstorage.com" target="_blank" rel="noopener">오렌지 공유창고</a>, <a href="https://orangemembership.com" target="_blank" rel="noopener">오렌지 멤버십</a>을 운영합니다.
+        이 사이트는 방송 편성과 서비스 안내를 제공하며, 상품의 판매·결제·배송 계약은 각 방송이 송출되는 외부 채널 또는 판매자와 이용자 사이에 이뤄집니다.
+        오렌지 라이브 커머스는 통신판매중개자로서 거래 당사자가 아니며, 표시된 편성·상품 정보는 사전 안내 목적의 계획 정보로 변경될 수 있습니다.<br>
+        상호 HMK 홀딩스그룹 · 대표 000 · 사업자등록번호 000-00-00000 · 통신판매업신고 제0000-경기화성-0000호<br>
+        주소 경기도 화성시 동탄순환대로 000, HMK 오렌지타워 2F · 고객센터 1668-0000 (평일 10:00~18:00) · live@orangeliveon.com
+        <br><span class="mono" style="font-size:11.5px">편성·요금 정보 기준일 <span data-asof>2026-08-21</span> · 정식 오픈 예정일 <span data-opendate>2026-10-01</span> (계획)</span>
+      </div>
+      <div class="ft__links">
+        <a href="/policy">이용약관</a>
+        <a href="/policy#privacy"><b>개인정보처리방침</b></a>
+        <a href="/guide">셀러 가이드</a>
+        <a href="/support">문의하기</a>
+        <span class="mono" style="color:#5A6B7D">© <span id="year">2026</span> HMK</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/js/data.js?v=20261223b"></script>
+<script src="/assets/js/app.js?v=20261223b"></script>
+<script src="/assets/js/account.js?v=20261223b"></script>
+</body>
+</html>

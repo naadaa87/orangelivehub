@@ -1,110 +1,61 @@
 /**
- * POST /api/leads
- * 셀러 신청 · 브랜드 제안 · 스튜디오 대관 · 문의 · 방송 알림을 접수합니다.
- *
- * 개인정보를 다루는 엔드포인트입니다. 아래 원칙을 지킵니다.
- *   · 개인정보 수집·이용 동의(consent)가 없으면 저장하지 않습니다.
+ * POST /api/leads — 셀러 신청·브랜드 제안·스튜디오 대관·문의·방송 알림·방송 편성 신청
+ *   · 개인정보 수집·이용 동의가 없으면 저장하지 않습니다.
  *   · 광고성 정보 수신은 별도 동의(marketing)로만 처리합니다.
- *   · 접속 IP는 원문으로 남기지 않고 해시만 저장합니다.
- *   · 저장 항목과 보유 기간은 policy.html 의 표와 일치해야 합니다.
+ *   · 접속 IP는 원문으로 남기지 않습니다.
+ *   · 저장되지 않았으면 접수번호를 주지 않습니다.
  */
+import { handle, json, db, body, fail, str, yes, email, tel, list, limit, ipHash, currentUser, today } from '../_lib/core.js';
 
 const TEAM = {
-  seller: '셀러영업팀',
-  brand: '셀러영업팀',
-  studio: '스튜디오운영팀',
-  notify: '마케팅팀',
-  broadcast: '콘텐츠팀',
-  order: '커머스운영팀',
-  delivery: '물류운영팀',
-  return: 'CS팀',
-  etc: '통합 접수'
+  seller: '셀러영업팀', brand: '셀러영업팀', studio: '스튜디오운영팀', notify: '마케팅팀', proposal: '콘텐츠팀',
+  broadcast: '콘텐츠팀', order: '커머스운영팀', delivery: '물류운영팀', return: 'CS팀', account: 'CS팀', etc: '통합 접수'
 };
+const PREFIX = { seller: 'SLR', brand: 'BRD', studio: 'STD', notify: 'NTF', inquiry: 'INQ', proposal: 'PRP' };
+const KNOWN = ['kind', 'name', 'company', 'brand', 'email', 'tel', 'agree', 'marketing', '_hp'];
 
-const PREFIX = { seller: 'SLR', brand: 'BRD', studio: 'STD', notify: 'NTF', inquiry: 'INQ' };
+export const onRequestPost = handle(async ({ request, env }) => {
+  const DB = await db(env);
+  const d = await body(request);
+  if (d._hp) return json({ ok: true, ref_no: 'IGNORED' }); // 사람에게 보이지 않는 칸 — 자동 등록 차단
 
-export async function onRequestPost({ request, env }) {
-  const json = (b, s = 200) =>
-    new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  const kind = String(d.kind || '');
+  if (!Object.hasOwn(PREFIX, kind)) fail(400, 'bad_kind', '접수 유형이 올바르지 않습니다.');
+  if (!yes(d.agree)) fail(400, 'no_consent', '개인정보 수집·이용 동의가 필요합니다.');
 
-  let data;
-  try {
-    const ct = request.headers.get('content-type') || '';
-    data = ct.includes('application/json')
-      ? await request.json()
-      : Object.fromEntries((await request.formData()).entries());
-  } catch {
-    return json({ error: 'bad_request', message: '요청 형식을 읽을 수 없습니다.' }, 400);
+  const user = await currentUser(DB, request);
+  if (kind === 'proposal' && !(user && user.role === 'seller' && user.seller_status === 'approved')) {
+    fail(403, 'forbidden', '승인된 셀러만 방송 편성을 신청할 수 있습니다.');
   }
+  const mail = kind === 'proposal' ? user.email : email(d.email);
+  const phone = kind === 'proposal' ? user.tel : tel(d.tel);
+  const ip = await ipHash(DB, request);
+  await limit(DB, 'lead:' + ip, 20, 3600, '짧은 시간에 접수가 많았습니다. 한 시간 뒤 다시 시도해 주세요.');
 
-  // 봇 차단용 허니팟 — 사람에게는 보이지 않는 필드입니다.
-  if (data._hp) return json({ ok: true, ref_no: 'IGNORED' });
-
-  const kind = String(data.kind || 'inquiry');
-  if (!PREFIX[kind]) return json({ error: 'bad_kind', message: '접수 유형이 올바르지 않습니다.' }, 400);
-
-  const email = String(data.email || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-    return json({ error: 'bad_email', message: '이메일 형식을 확인해 주세요.' }, 400);
+  const payload = {};
+  for (const [k, v] of Object.entries(d).slice(0, 40)) {
+    if (KNOWN.includes(k) || !/^\w{1,30}$/.test(k)) continue;
+    payload[k] = Array.isArray(v) ? list(v) : str(v, 3000);
   }
-  if (!truthy(data.agree) && !truthy(data.consent)) {
-    return json({ error: 'no_consent', message: '개인정보 수집·이용 동의가 필요합니다.' }, 400);
+  if (d.brand) payload.brand = str(d.brand);
+  const assigned = TEAM[kind === 'inquiry' && Object.hasOwn(TEAM, d.type) ? d.type : kind] || TEAM.etc;
+  const mk = yes(d.marketing) ? 1 : 0;
+  const ref = `${PREFIX[kind]}-${today().slice(2).replace(/-/g, '')}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7, '0').slice(-6)}`;
+
+  const jobs = [DB.prepare(
+    `INSERT INTO leads (ref_no, kind, name, company, email, tel, payload, consent, marketing, assigned_to, ip_hash, user_id, state)
+     VALUES (?,?,?,?,?,?,?,1,?,?,?,?,?)`
+  ).bind(ref, kind, str(d.name) || (user ? user.name : ''), str(d.company) || (user && user.company) || '',
+    mail, phone, JSON.stringify(payload), mk, assigned, ip, user ? user.id : null,
+    kind === 'notify' ? 'done' : 'received')] // 알림 신청은 따로 처리할 일이 없습니다;
+
+  if (kind === 'notify') {
+    jobs.push(DB.prepare(
+      `INSERT INTO subscribers (email, tel, categories, marketing, unsub_token) VALUES (?,?,?,?,?)
+       ON CONFLICT(email) DO UPDATE SET tel = excluded.tel, categories = excluded.categories,
+         marketing = excluded.marketing, unsubscribed_at = NULL`
+    ).bind(mail, phone, JSON.stringify(list(d.cat)), mk, crypto.randomUUID()));
   }
-
-  const refNo = makeRef(PREFIX[kind]);
-
-  if (!env.DB) {
-    // 아직 D1을 연결하지 않은 상태에서도 화면 흐름은 유지되도록 접수번호만 돌려줍니다.
-    return json({ ok: true, ref_no: refNo, stored: false, assigned_to: TEAM[data.type || kind] || TEAM.etc });
-  }
-
-  const known = ['kind', 'name', 'company', 'email', 'tel', 'agree', 'consent', 'marketing', '_hp'];
-  const payload = Object.fromEntries(Object.entries(data).filter(([k]) => !known.includes(k)));
-  const assigned = TEAM[data.type || kind] || TEAM.etc;
-
-  try {
-    await env.DB.prepare(
-      `INSERT INTO leads (ref_no, kind, name, company, email, tel, payload, consent, marketing, assigned_to, ip_hash)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(
-      refNo, kind,
-      str(data.name), str(data.company), email, str(data.tel),
-      JSON.stringify(payload), 1, truthy(data.marketing) ? 1 : 0, assigned,
-      await hashIP(request.headers.get('cf-connecting-ip') || '', env.SALT || 'olh')
-    ).run();
-
-    // 알림 신청은 구독자 명단에도 반영합니다.
-    if (kind === 'notify') {
-      await env.DB.prepare(
-        `INSERT INTO subscribers (email, tel, categories, marketing, unsub_token)
-         VALUES (?,?,?,?,?)
-         ON CONFLICT(email) DO UPDATE SET
-           tel = excluded.tel, categories = excluded.categories,
-           marketing = excluded.marketing, unsubscribed_at = NULL`
-      ).bind(
-        email, str(data.tel),
-        JSON.stringify([].concat(data.cat || [])),
-        truthy(data.marketing) ? 1 : 0,
-        crypto.randomUUID()
-      ).run();
-    }
-
-    return json({ ok: true, ref_no: refNo, stored: true, assigned_to: assigned });
-  } catch (e) {
-    return json({ error: 'store_failed', message: String(e).slice(0, 200) }, 500);
-  }
-}
-
-const str = (v) => (v == null ? null : String(v).slice(0, 500));
-const truthy = (v) => v === true || v === 'true' || v === 'on' || v === '1' || v === 1;
-
-function makeRef(prefix) {
-  const d = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-  return `${prefix}-${d}-${Math.floor(1000 + Math.random() * 9000)}`;
-}
-
-async function hashIP(ip, salt) {
-  if (!ip) return null;
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ip));
-  return [...new Uint8Array(buf)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+  await DB.batch(jobs);
+  return json({ ok: true, ref_no: ref, assigned_to: assigned });
+});
